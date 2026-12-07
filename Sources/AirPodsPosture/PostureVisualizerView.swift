@@ -6,26 +6,20 @@ public struct PostureVisualizerView: View {
     @ObservedObject var audioMonitor = AudioEnvironmentMonitor.shared
     
     enum VisualizerRigMode: String, CaseIterable, Identifiable {
-        case aura = "Metal Breathing Aura"
-        case hergeCompanion = "Ligne Claire Avatar"
-        case humanFace = "3D Human Face & AirPods"
-        case anatomical = "Metal Anatomical Rig"
-        case agamemnon = "Agamemnon Odyssey"
-        case avatar = "2.5D Spatial Head"
+        case aura = "Breathing Aura"
+        case humanFace = "3D Head & AirPods"
+        case hergeCompanion = "Ligne Claire"
         var id: String { rawValue }
         var icon: String {
             switch self {
             case .aura: return "circle.hexagongrid.fill"
-            case .hergeCompanion: return "person.crop.artzone"
             case .humanFace: return "face.smiling"
-            case .anatomical: return "cube.transparent.fill"
-            case .agamemnon: return "shield.lefthalf.filled"
-            case .avatar: return "person.crop.circle"
+            case .hergeCompanion: return "person.crop.artzone"
             }
         }
     }
     
-    @AppStorage("postureVisualizerRig") private var selectedRigMode: VisualizerRigMode = .humanFace
+    @AppStorage("postureVisualizerRig") private var selectedRigMode: VisualizerRigMode = .aura
     @AppStorage("postureFaceEarwear") private var earwearStyle: EarwearStyle = .airPodsPro
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     
@@ -150,10 +144,10 @@ public struct PostureVisualizerView: View {
                         .font(.system(size: 14, weight: .bold))
                     
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("CERVICAL ANGLE DRIFT DETECTED")
+                        Text("FORWARD TILT DETECTED")
                             .font(.system(size: 10, weight: .black, design: .monospaced))
                             .foregroundColor(CREDPalette.moltenRuby)
-                        Text("Re-align posture to retain Member Luminary status")
+                        Text("Lift your head gently to return to neutral")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(CREDPalette.platinumWhite.opacity(0.8))
                     }
@@ -198,35 +192,26 @@ public struct PostureVisualizerView: View {
                 
                 // Card Foreground Content
                 VStack(spacing: 0) {
-                    // Card Top Laser-Etched Header & Hologram Chip
+                    // Card Top Header
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "sparkle")
-                                    .font(.system(size: 10, weight: .black))
-                                    .foregroundColor(CREDPalette.champagneGold)
-                                Text("AIRPODS BIOMETRIC PRIVILEGE")
-                                    .font(.system(size: 9, weight: .black, design: .monospaced))
-                                    .foregroundColor(CREDPalette.platinumWhite.opacity(0.6))
-                            }
-                            Text(currentTier.tierNumber)
+                            Text("LIVE POSTURE INSTRUMENT")
+                                .font(.system(size: 9, weight: .black, design: .monospaced))
+                                .foregroundColor(CREDPalette.platinumWhite.opacity(0.6))
+                            Text(motion.postureState.rawValue.uppercased())
                                 .font(.system(size: 11, weight: .black, design: .monospaced))
                                 .foregroundColor(statusColor)
                         }
                         
                         Spacer()
                         
-                        // Hologram EMV Sensor Chip
-                        HStack(spacing: 8) {
-                            VStack(alignment: .trailing, spacing: 1) {
-                                Text("H2 CORE-MOTION")
-                                    .font(.system(size: 8, weight: .black, design: .monospaced))
-                                    .foregroundColor(CREDPalette.phantomGray)
-                                Text("60HZ LOCKED")
-                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                    .foregroundColor(CREDPalette.emeraldPlasma)
-                            }
-                            CREDEMVChipView()
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(motion.isConnected ? CREDPalette.emeraldPlasma : .secondary)
+                                .frame(width: 6, height: 6)
+                            Text(motion.isSimulated ? "DEMO" : (motion.isConnected ? "ON-DEVICE IMU" : "STANDBY"))
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundColor(CREDPalette.phantomGray)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -234,7 +219,7 @@ public struct PostureVisualizerView: View {
                     
                     Spacer()
                     
-                    // Central 3D Visualizer Rig
+                    // Central Visualizer Rig
                     ZStack {
                         switch selectedRigMode {
                         case .aura:
@@ -261,34 +246,6 @@ public struct PostureVisualizerView: View {
                                 earwearStyle: earwearStyle
                             )
                             .accessibilityHidden(true)
-                        case .agamemnon:
-                            AgamemnonOdysseySpineView(
-                                pitch: motion.deltaPitch,
-                                roll: motion.deltaRoll,
-                                yaw: motion.deltaYaw,
-                                postureScore: motion.postureScore
-                            )
-                        case .anatomical:
-                            AnatomicalSpine3DView(
-                                pitch: motion.deltaPitch,
-                                roll: motion.deltaRoll,
-                                yaw: motion.deltaYaw,
-                                postureScore: motion.postureScore
-                            )
-                        case .avatar:
-                            ZStack {
-                                Circle()
-                                    .stroke(statusColor.opacity(0.18), lineWidth: 28)
-                                    .frame(width: 190, height: 190)
-                                Circle()
-                                    .stroke(statusColor.opacity(0.35), lineWidth: 2)
-                                    .frame(width: 150, height: 150)
-                                HeadModelView(statusColor: statusColor)
-                                    .rotation3DEffect(.degrees(-motion.deltaPitch), axis: (x: 1, y: 0, z: 0))
-                                    .rotation3DEffect(.degrees(motion.deltaRoll), axis: (x: 0, y: 0, z: 1))
-                                    .rotation3DEffect(.degrees(-motion.deltaYaw), axis: (x: 0, y: 1, z: 0))
-                            }
-                            .frame(height: 200)
                         }
                     }
                     .frame(height: 205)
@@ -377,41 +334,32 @@ public struct PostureVisualizerView: View {
                     .stroke(CREDPalette.troughRimStroke, lineWidth: 1)
             )
             
-            // MARK: - Concentric Activity Rings (CRED Obsidian Chamber)
-            ActivityRingsDashboardView(
-                postureScore: Double(motion.postureScore),
-                hydrationGlasses: HydrationTracker.shared.waterGlassesLogged,
-                romScore: Double(CervicalROMDiagnostic.shared.flexibilityScore)
-            )
-            .padding(16)
-            .credCard(cornerRadius: 16, elevation: 8)
-            
-            // MARK: - Precision Axis Telemetry (Sunken CNC Milled Troughs)
+            // MARK: - Precision Axis Telemetry
             HStack(spacing: 14) {
                 CREDAxisMeterCard(
-                    title: "PITCH (SAGITTAL SLOUCH)",
+                    title: "PITCH (FORWARD / BACK)",
                     value: motion.deltaPitch,
                     threshold: motion.pitchThreshold,
                     unit: "°",
-                    description: motion.deltaPitch < -motion.pitchThreshold ? "FORWARD SLOUCH" : (motion.deltaPitch > motion.pitchThreshold ? "CEILING TILT" : "LUMINARY NEUTRAL"),
+                    description: motion.deltaPitch < -motion.pitchThreshold ? "FORWARD DRIFT" : (motion.deltaPitch > motion.pitchThreshold ? "TILTED UP" : "ALIGNED"),
                     color: abs(motion.deltaPitch) > motion.pitchThreshold ? CREDPalette.moltenRuby : CREDPalette.emeraldPlasma
                 )
                 
                 CREDAxisMeterCard(
-                    title: "ROLL (LATERAL TILT)",
+                    title: "ROLL (SIDE TILT)",
                     value: motion.deltaRoll,
                     threshold: motion.rollThreshold,
                     unit: "°",
-                    description: motion.deltaRoll < -motion.rollThreshold ? "LEFT SCOLIOSIS" : (motion.deltaRoll > motion.rollThreshold ? "RIGHT SCOLIOSIS" : "AXIAL SYMMETRY"),
+                    description: motion.deltaRoll < -motion.rollThreshold ? "LEFT TILT" : (motion.deltaRoll > motion.rollThreshold ? "RIGHT TILT" : "BALANCED"),
                     color: abs(motion.deltaRoll) > motion.rollThreshold ? CREDPalette.champagneGold : CREDPalette.emeraldPlasma
                 )
                 
                 CREDAxisMeterCard(
-                    title: "YAW (CERVICAL ROTATION)",
+                    title: "YAW (HEAD TURN)",
                     value: motion.deltaYaw,
                     threshold: 30.0,
                     unit: "°",
-                    description: abs(motion.deltaYaw) > 20.0 ? "HEAD TURNED" : "FORWARD RETENTION",
+                    description: abs(motion.deltaYaw) > 20.0 ? "HEAD TURNED" : "FACING SCREEN",
                     color: abs(motion.deltaYaw) > 25.0 ? CREDPalette.electricCyan : CREDPalette.phantomGray
                 )
             }

@@ -5,6 +5,7 @@ public struct PostureTabContentView: View {
     @ObservedObject private var motion = MotionManager.shared
     @ObservedObject private var companion = FloatingMiniDeskCompanionManager.shared
     @ObservedObject private var fitSentinel = AirPodsInsertionFitSentinel.shared
+    private var dailyStore = PostureDailyStore.shared
     @State private var showsResetConfirmation = false
 
     public init() {}
@@ -14,27 +15,30 @@ public struct PostureTabContentView: View {
             VStack(alignment: .leading, spacing: 24) {
                 sessionCard
 
-                if motion.isConnected && motion.isCalibrated && motion.isTracking {
-                    HStack(spacing: 16) {
-                        metric("Forward / back", value: angle(motion.deltaPitch))
-                        metric("Side tilt", value: angle(motion.deltaRoll))
-                    }
-                    .padding(20)
-                    .credCard(cornerRadius: 16, elevation: 6)
-                }
-
                 PostureVisualizerView(motion: motion)
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Today")
-                        .font(.title3.weight(.semibold))
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Daily Upright Goal")
+                            .font(.title3.weight(.semibold))
+                        Spacer()
+                        Text("\(dailyStore.todayUprightMinutes) of \(dailyStore.dailyGoalMinutes) min")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+
+                    ProgressView(value: dailyStore.goalProgress)
+                        .tint(CREDPalette.emeraldPlasma)
+
                     HStack(spacing: 16) {
                         metric("Tracked", value: "\(Int(motion.secondsTracked / 60)) min")
+                        metric("Upright", value: "\(Int(motion.secondsGoodPosture / 60)) min")
                         metric("Drift events", value: "\(motion.slouchEventCount)")
                     }
+                    .padding(.top, 4)
                 }
-
-                BiomechanicalHeatmapView()
+                .padding(20)
+                .credCard(cornerRadius: 16, elevation: 6)
 
                 Menu("More actions") {
                     Button(companion.isCompanionVisible ? "Hide Posture Buddy" : "Show Posture Buddy") {
@@ -42,6 +46,9 @@ public struct PostureTabContentView: View {
                     }
                     Button("AirPods fit guide") {
                         fitSentinel.isFitGuidePresented = true
+                    }
+                    Button("Test spatial lift cue") {
+                        SpatialPostureCueEngine.shared.playLiftCue(severity: 0.6)
                     }
                     Button("Reset today’s stats", role: .destructive) {
                         showsResetConfirmation = true
@@ -59,6 +66,7 @@ public struct PostureTabContentView: View {
                 motion.secondsGoodPosture = 0
                 motion.secondsSlouching = 0
                 motion.slouchEventCount = 0
+                dailyStore.resetToday()
             }
         } message: {
             Text("This clears the current tracking totals and drift count.")

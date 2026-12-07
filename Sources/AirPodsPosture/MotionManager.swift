@@ -243,6 +243,11 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
         isTracking = true
         AppNapPowerAssertionManager.shared.acquireSleepTrackingAssertion()
         
+        guard NSClassFromString("XCTest") == nil,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+            return
+        }
+        
         // 1. Direct CoreMotion setup (Delivered directly to OperationQueue.main to eliminate cross-actor SIGTRAP assertions)
         if motionManager.isDeviceMotionAvailable && !motionManager.isDeviceMotionActive {
             motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, error in

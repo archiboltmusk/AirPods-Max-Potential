@@ -5,15 +5,10 @@ public struct MenuBarView: View {
     @ObservedObject var audioMonitor = AudioEnvironmentMonitor.shared
     @ObservedObject var breakTimer = ErgonomicBreakTimer.shared
     @ObservedObject var calibrator = AutonomousAutoCalibrator.shared
-    @ObservedObject var binaural = ProceduralBinauralSoundscapeEngine.shared
     @ObservedObject var miniDesk = FloatingMiniDeskCompanionManager.shared
-    @ObservedObject var screenBlur = ProgressiveScreenBlurManager.shared
-    @ObservedObject var voiceAlert = SystemAudioVoiceAlertEngine.shared
     @ObservedObject var inCase = AirPodsInCaseLifecycleManager.shared
     @ObservedObject var callSentinel = CallActivitySentinel.shared
     @ObservedObject var wearSentinel = AirPodsWearStateSentinel.shared
-    @ObservedObject var clamshell = HardwareClamshellSentinel.shared
-    @ObservedObject var escalation = TieredPostureEscalationEngine.shared
     let openDashboard: () -> Void
     
     public init(motion: MotionManager, openDashboard: @escaping () -> Void) {
@@ -22,6 +17,7 @@ public struct MenuBarView: View {
     }
     
     private var statusColor: Color {
+        if LocomotionFilter.shared.state == .walkingOrMoving { return .teal }
         switch motion.postureState {
         case .optimal: return .green
         case .warning: return .orange
@@ -40,21 +36,11 @@ public struct MenuBarView: View {
                     .font(.title3)
                 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(motion.isConnected ? motion.postureState.rawValue : "No AirPods Connected")
+                    Text(headerTitle)
                         .font(.headline)
-                    if motion.isSnoozed {
-                        Text("Snoozed for \(Int(ceil(motion.snoozeTimeRemaining / 60)))m")
-                            .font(.caption2)
-                            .foregroundColor(.blue)
-                    } else if motion.isConnected {
-                        Text("Pitch \(Int(motion.deltaPitch))°, Roll \(Int(motion.deltaRoll))°")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    } else {
-                        Text("Put on AirPods Max or Pro")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
+                    Text(headerSubtitle)
+                        .font(.caption2)
+                        .foregroundColor(motion.isSnoozed ? .blue : .secondary)
                 }
                 
                 Spacer()
@@ -69,155 +55,38 @@ public struct MenuBarView: View {
             }
             .padding(.bottom, 2)
             
-            if motion.isRecoveringHysteresis {
-                HStack(spacing: 6) {
-                    Image(systemName: "timer")
-                        .foregroundColor(.orange)
-                        .font(.caption2)
-                    Text("Hold Upright (2s Anti-Gaming Stabilization)")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.orange)
-                }
-                .padding(4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.12))
-                .cornerRadius(4)
-            }
-            
-            // Auto-Calibration status
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .foregroundColor(.cyan)
-                    .font(.caption2)
-                Text(calibrator.autoCalibrationStatus)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            .padding(.vertical, 3)
-            .padding(.horizontal, 6)
-            .background(Color.cyan.opacity(0.08))
-            .cornerRadius(4)
-            
-            // Slouch-Proof Safety Interlock Warning
-            if let alert = motion.calibrationInterlockAlert {
-                HStack(spacing: 6) {
-                    Image(systemName: "hand.raised.fill")
-                        .foregroundColor(.yellow)
-                        .font(.caption2)
-                    Text(alert)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.yellow)
-                        .lineLimit(2)
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.yellow.opacity(0.15))
-                .cornerRadius(6)
-            }
-            
-            // Smart Meeting & Call Sentinel notice
-            if callSentinel.isInCall {
-                HStack(spacing: 6) {
-                    Image(systemName: "phone.bubble.fill")
-                        .foregroundColor(.purple)
-                        .font(.caption)
-                    Text(callSentinel.statusMessage)
-                        .font(.caption.bold())
-                        .foregroundColor(.purple)
-                        .lineLimit(1)
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.purple.opacity(0.12))
-                .cornerRadius(6)
+            // Context Notices (only shown when active)
+            if LocomotionFilter.shared.state == .walkingOrMoving {
+                contextPill(icon: "figure.walk", text: "Walking Detected — Alerts Paused", color: .teal)
+            } else if callSentinel.isInCall {
+                contextPill(icon: "phone.bubble.fill", text: callSentinel.statusMessage, color: .purple)
             } else if audioMonitor.isMicrophoneInUse {
-                HStack(spacing: 6) {
-                    Image(systemName: "mic.fill")
-                        .foregroundColor(.purple)
-                        .font(.caption)
-                    Text("Meeting Active — Chimes Muted")
-                        .font(.caption.bold())
-                        .foregroundColor(.purple)
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.purple.opacity(0.12))
-                .cornerRadius(6)
+                contextPill(icon: "mic.fill", text: "Meeting Active — Chimes Muted", color: .purple)
+            } else if wearSentinel.isRestingOnNeck {
+                contextPill(icon: "pause.circle.fill", text: wearSentinel.statusMessage, color: .teal)
             }
             
-            // Collarbone / Neck-Rest Sentinel notice
-            if wearSentinel.isRestingOnNeck {
-                HStack(spacing: 6) {
-                    Image(systemName: "pause.circle.fill")
-                        .foregroundColor(.teal)
-                        .font(.caption)
-                    Text(wearSentinel.statusMessage)
-                        .font(.caption.bold())
-                        .foregroundColor(.teal)
-                        .lineLimit(1)
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.teal.opacity(0.12))
-                .cornerRadius(6)
+            if let alert = motion.calibrationInterlockAlert {
+                contextPill(icon: "hand.raised.fill", text: alert, color: .yellow)
             }
             
-            // Hardware Clamshell Sentinel notice
-            if clamshell.isLidClosedInClamshell {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.laptopcomputer")
-                        .foregroundColor(.indigo)
-                        .font(.caption)
-                    Text("MacBook Lid Closed • Webcam Standby")
-                        .font(.caption.bold())
-                        .foregroundColor(.indigo)
-                        .lineLimit(1)
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.indigo.opacity(0.12))
-                .cornerRadius(6)
-            }
-            
-            // In-Case Work Complete & Hibernation Strip
             if inCase.isCountingDownToQuit {
                 HStack(spacing: 8) {
-                    Image(systemName: "timer")
-                        .foregroundColor(.orange)
+                    Image(systemName: "timer").foregroundColor(.orange)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("AirPods in Case • Work Complete")
+                        Text("AirPods in Case")
                             .font(.system(size: 11, weight: .bold))
                         Text("Auto-quitting in \(inCase.quitCountdownRemaining)s...")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
                     Spacer()
-                    Button("Cancel") {
-                        inCase.cancelQuitCountdown()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    Button("Cancel") { inCase.cancelQuitCountdown() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
                 }
                 .padding(6)
                 .background(Color.orange.opacity(0.12))
-                .cornerRadius(6)
-            } else if !motion.isConnected {
-                HStack(spacing: 8) {
-                    Image(systemName: "moon.zzz.fill")
-                        .foregroundColor(.secondary)
-                    Text("AirPods in Case (0.0% CPU Standby)")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Button("Quit App") {
-                        inCase.quitAppNow()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                }
-                .padding(6)
-                .background(Color.primary.opacity(0.04))
                 .cornerRadius(6)
             }
             
@@ -226,9 +95,7 @@ public struct MenuBarView: View {
             // Profile Selector
             Menu {
                 ForEach(PostureProfile.allCases) { profile in
-                    Button(action: {
-                        motion.activeProfile = profile
-                    }) {
+                    Button(action: { motion.activeProfile = profile }) {
                         HStack {
                             Text(profile.rawValue)
                             if motion.activeProfile == profile {
@@ -244,7 +111,7 @@ public struct MenuBarView: View {
             // Quick Snooze Menu
             if motion.isSnoozed {
                 Button(action: { motion.clearSnooze() }) {
-                    Label("Resume Tracking (Clear Snooze)", systemImage: "play.circle")
+                    Label("Resume Reminders (Clear Snooze)", systemImage: "play.circle")
                 }
             } else {
                 Menu {
@@ -257,7 +124,6 @@ public struct MenuBarView: View {
                 }
             }
             
-            // 20-20-20 Break Timer Status
             if breakTimer.isEnabled {
                 HStack {
                     Label(
@@ -270,89 +136,47 @@ public struct MenuBarView: View {
                     Spacer()
                     
                     if breakTimer.isBreakDue {
-                        Button("Rest Eyes") {
-                            breakTimer.startBreak()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.mini)
+                        Button("Rest Eyes") { breakTimer.startBreak() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
                     }
-                }
-            }
-            
-            Divider()
-            
-            // Upgraded Features Quick Bar
-            Group {
-                Button(action: {
-                    miniDesk.toggleCompanion()
-                }) {
-                    Label(miniDesk.isCompanionVisible ? "Hide Mini Desk Companion" : "Show Mini 3D Companion Orb", systemImage: "person.crop.circle")
-                }
-                
-                Menu {
-                    Button(binaural.isPlaying ? "Stop Waves" : "Start Synthesizer") {
-                        binaural.togglePlay()
-                    }
-                    Divider()
-                    ForEach(BinauralWaveFrequency.allCases) { wave in
-                        Button(action: {
-                            binaural.selectedWave = wave
-                            if binaural.isPlaying {
-                                binaural.togglePlay()
-                                binaural.togglePlay()
-                            }
-                        }) {
-                            HStack {
-                                Text(wave.rawValue)
-                                if binaural.selectedWave == wave {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Label(binaural.isPlaying ? "Binaural: Active (\(binaural.selectedWave.rawValue.prefix(11)))" : "Binaural Focus Waves", systemImage: "waveform")
                 }
             }
             
             Divider()
             
             // Primary Quick Actions
-            Button(action: {
-                calibrator.triggerInstantDoubleNodCalibration()
-            }) {
-                Label("Auto-Align Calibration (or Double-Nod)", systemImage: "scope")
+            Button(action: { calibrator.triggerInstantDoubleNodCalibration() }) {
+                Label("Set Neutral Upright", systemImage: "scope")
             }
             .disabled(!motion.isConnected)
             
             Button(action: {
-                if motion.isTracking {
-                    motion.stopTracking()
-                } else {
-                    motion.startTracking()
-                }
+                if motion.isTracking { motion.stopTracking() } else { motion.startTracking() }
             }) {
                 Label(motion.isTracking ? "Pause Tracking" : "Resume Tracking", systemImage: motion.isTracking ? "pause.circle" : "play.circle")
             }
             
-            Button(action: {
-                motion.toggleSimulation()
-            }) {
-                Label(motion.isSimulated ? "Exit Demo Mode" : "Try Demo / Simulation Mode", systemImage: "wand.and.stars")
+            Button(action: { SpatialPostureCueEngine.shared.playLiftCue(severity: 0.6) }) {
+                Label("Test Spatial Lift Cue", systemImage: "headphones")
+            }
+            
+            Button(action: { miniDesk.toggleCompanion() }) {
+                Label(miniDesk.isCompanionVisible ? "Hide Posture Buddy" : "Show Posture Buddy", systemImage: "person.crop.circle")
+            }
+            
+            Button(action: { motion.toggleSimulation() }) {
+                Label(motion.isSimulated ? "Exit Demo Mode" : "Try Demo Mode", systemImage: "wand.and.stars")
             }
             
             Divider()
             
-            Button(action: {
-                openDashboard()
-            }) {
-                Label("Open Full Dashboard...", systemImage: "macwindow")
+            Button(action: { openDashboard() }) {
+                Label("Open Dashboard...", systemImage: "macwindow")
             }
             
-            Button(action: {
-                AppDelegate.shared?.closeAllWindowsAndHideToMenuBar()
-            }) {
-                Label("Hide to Menu Bar (Exit Dock)", systemImage: "menubar.arrow.up.rectangle")
+            Button(action: { AppDelegate.shared?.closeAllWindowsAndHideToMenuBar() }) {
+                Label("Hide to Menu Bar", systemImage: "menubar.arrow.up.rectangle")
             }
             
             Button(action: {
@@ -368,10 +192,38 @@ public struct MenuBarView: View {
                 AppDelegate.isExplicitQuitFromMenuBar = true
                 NSApplication.shared.terminate(nil)
             }) {
-                Label("Quit AirPods Posture Completely", systemImage: "power")
+                Label("Quit AirPods Posture", systemImage: "power")
             }
         }
         .padding(14)
-        .frame(width: 310)
+        .frame(width: 285)
+    }
+    
+    private var headerTitle: String {
+        if !motion.isConnected { return "No AirPods Connected" }
+        if LocomotionFilter.shared.state == .walkingOrMoving { return "Walking Detected" }
+        return motion.postureState.rawValue
+    }
+    
+    private var headerSubtitle: String {
+        if motion.isSnoozed { return "Snoozed for \(Int(ceil(motion.snoozeTimeRemaining / 60)))m" }
+        if motion.isConnected { return "Pitch \(Int(motion.deltaPitch))°, Roll \(Int(motion.deltaRoll))°" }
+        return "Put on AirPods 3, 4, Pro, or Max"
+    }
+    
+    private func contextPill(icon: String, text: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .foregroundColor(color)
+                .font(.caption)
+            Text(text)
+                .font(.caption.bold())
+                .foregroundColor(color)
+                .lineLimit(1)
+        }
+        .padding(6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.12))
+        .cornerRadius(6)
     }
 }

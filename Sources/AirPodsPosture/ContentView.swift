@@ -158,6 +158,12 @@ public struct ContentView: View {
         .sheet(isPresented: $fitSentinel.isFitGuidePresented) {
             AirPodsFitVerificationGuideView()
         }
+        .sheet(isPresented: $isShowingOnboardingSheet) {
+            ADAOnboardingView {
+                isShowingOnboardingSheet = false
+            }
+            .frame(minWidth: 820, minHeight: 600)
+        }
     }
     
     @ViewBuilder
