@@ -78,8 +78,8 @@ public struct PostureAuraView: View {
                         .frame(width: 44, height: 44)
                 }
             } else {
-                // Live GPU-isolated Metal Shader Aura (30Hz for < 1.5% CPU)
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isSessionRunning)) { timeline in
+                // Live GPU-isolated Metal Shader Aura (15Hz for ultra-low CPU)
+                TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !isSessionRunning)) { timeline in
                     let elapsed = Float(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000))
                     let offsetX = Float(animatedOffset.width)
                     let offsetY = Float(animatedOffset.height)

@@ -179,6 +179,8 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
     
     private var pitchHistory: [(time: Date, value: Double)] = []
     private var yawHistory: [(time: Date, value: Double)] = []
+    private var baselineGravityPitchDeg: Double = 0.0
+    private var baselineGravityRollDeg: Double = 0.0
     
     public override init() {
         super.init()
@@ -317,6 +319,10 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
             sensorLocation: activeSensorLocationRaw
         )
         qBaseline = currentQuat
+        if currentGravity.z <= -0.4 {
+            baselineGravityPitchDeg = atan2(-currentGravity.y, -currentGravity.z) * 180.0 / .pi
+            baselineGravityRollDeg = -atan2(currentGravity.x, -currentGravity.z) * 180.0 / .pi
+        }
         isCalibrated = true
         deltaPitch = 0.0
         deltaRoll = 0.0
@@ -393,27 +399,33 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
         let rotRateMag = sqrt(pow(rotDegX, 2) + pow(rotDegY, 2) + pow(rotDegZ, 2))
         let energy = sqrt(pow(accel.x, 2) + pow(accel.y, 2) + pow(accel.z, 2))
         
-        // 1. Compute exact 3D relative kinematics at full 60Hz
+        // 1. Compute drift-free gravity-vector Pitch & Roll (immune to yaw gyro drift)
         let qRel = QuaternionMath.relativeOrientation(baseline: qBaseline, current: quat)
         let relEuler = QuaternionMath.euler(from: qRel)
         
-        // Update Euler angles at 15Hz on meaningful angle change (>0.15°) to keep Mac CPU ultra-low
-        if packetCount % 4 == 0 {
-            if abs(relEuler.pitch - deltaPitch) > 0.15 {
-                deltaPitch = relEuler.pitch
-            }
-            if abs(relEuler.roll - deltaRoll) > 0.15 {
-                deltaRoll = relEuler.roll
-            }
-            let compYaw = AutoZeroDriftCompensator.shared.compensatedYaw(relEuler.yaw)
-            if abs(compYaw - deltaYaw) > 0.25 {
-                deltaYaw = compYaw
-            }
+        var targetPitchDeg = relEuler.pitch
+        var targetRollDeg = relEuler.roll
+        if let g = gravity, g.z <= -0.40 {
+            let gravPitch = atan2(-g.y, -g.z) * 180.0 / .pi
+            let gravRoll = -atan2(g.x, -g.z) * 180.0 / .pi
+            targetPitchDeg = gravPitch - baselineGravityPitchDeg
+            targetRollDeg = gravRoll - baselineGravityRollDeg
         }
         
-        // 2. Throttle auxiliary telemetry and secondary analyzers to 10Hz to keep Mac cool (CPU < 5%)
+        // 2. Throttle UI @Published broadcasts to 10Hz with 0.25° deadband for < 5% CPU
         let isThrottledTick = (packetCount % 6 == 0)
         if isThrottledTick {
+            if abs(targetPitchDeg - deltaPitch) > 0.25 {
+                deltaPitch = targetPitchDeg
+            }
+            if abs(targetRollDeg - deltaRoll) > 0.25 {
+                deltaRoll = targetRollDeg
+            }
+            let compYaw = AutoZeroDriftCompensator.shared.compensatedYaw(relEuler.yaw)
+            if abs(compYaw - deltaYaw) > 0.35 {
+                deltaYaw = compYaw
+            }
+            
             quatW = quat.real
             quatX = quat.imag.x
             quatY = quat.imag.y
@@ -467,17 +479,7 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
                 rotRate: rotRateMag
             )
             
-            // Autonomous Continuous Gravitational Auto-Alignment
-            AutonomousAutoCalibrator.shared.processIncomingSample(
-                currentQuat: quat,
-                gravity: gravity,
-                gyroVariance: rotRateMag,
-                userEnergy: energy,
-                deltaPitch: deltaPitch,
-                deltaRoll: deltaRoll
-            )
-            
-            // "Glance & Lock" Autonomous Screen Alignment
+            // "Glance & Lock" Autonomous Screen Alignment (Single Source of Truth)
             GlanceAndLockAutoCalibrator.shared.evaluate(
                 currentQuat: quat,
                 gravity: gravity,
@@ -487,16 +489,6 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
                 userEnergy: energy,
                 isConnected: isConnected
             )
-            
-            // Also update PermanentPostureEngine in background for diagnostics
-            if let g = gravity {
-                _ = PermanentPostureEngine.shared.evaluate(
-                    gravity: g,
-                    rotRate: SIMD3<Double>(rotDegX * .pi / 180.0, rotDegY * .pi / 180.0, rotDegZ * .pi / 180.0),
-                    userAccel: SIMD3<Double>(accel.x, accel.y, accel.z),
-                    sensorLocation: sensorLocation
-                )
-            }
         }
         
         // Auto-calibrate on first incoming packet if within physiological upright zone
