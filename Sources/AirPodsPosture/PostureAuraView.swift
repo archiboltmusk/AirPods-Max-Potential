@@ -78,8 +78,8 @@ public struct PostureAuraView: View {
                         .frame(width: 44, height: 44)
                 }
             } else {
-                // Live 120Hz Metal Shader Aura
-                TimelineView(.animation(paused: !isSessionRunning)) { timeline in
+                // Live GPU-isolated Metal Shader Aura (30Hz for < 1.5% CPU)
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isSessionRunning)) { timeline in
                     let elapsed = Float(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000))
                     let offsetX = Float(animatedOffset.width)
                     let offsetY = Float(animatedOffset.height)
@@ -101,6 +101,7 @@ public struct PostureAuraView: View {
                             )
                         }
                 }
+                .drawingGroup()
             }
             
             // Crisp Center Typography Floating Over the Aura Core
@@ -108,7 +109,6 @@ public struct PostureAuraView: View {
                 Text(isSessionRunning ? "\(driftDegrees)°" : "—")
                     .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.primary)
-                    .contentTransition(.numericText())
                 
                 Text(isSessionRunning ? (isSlouching ? "Lift Head" : "Aligned") : "Paused")
                     .font(.caption.weight(.semibold))

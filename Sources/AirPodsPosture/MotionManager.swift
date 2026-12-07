@@ -397,11 +397,18 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
         let qRel = QuaternionMath.relativeOrientation(baseline: qBaseline, current: quat)
         let relEuler = QuaternionMath.euler(from: qRel)
         
-        // Update Euler angles at 30Hz or on meaningful angle change (>0.1°) to keep Mac CPU < 4%
-        if packetCount % 2 == 0 || abs(relEuler.pitch - deltaPitch) > 0.10 {
-            deltaPitch = relEuler.pitch
-            deltaRoll = relEuler.roll
-            deltaYaw = AutoZeroDriftCompensator.shared.compensatedYaw(relEuler.yaw)
+        // Update Euler angles at 15Hz on meaningful angle change (>0.15°) to keep Mac CPU ultra-low
+        if packetCount % 4 == 0 {
+            if abs(relEuler.pitch - deltaPitch) > 0.15 {
+                deltaPitch = relEuler.pitch
+            }
+            if abs(relEuler.roll - deltaRoll) > 0.15 {
+                deltaRoll = relEuler.roll
+            }
+            let compYaw = AutoZeroDriftCompensator.shared.compensatedYaw(relEuler.yaw)
+            if abs(compYaw - deltaYaw) > 0.25 {
+                deltaYaw = compYaw
+            }
         }
         
         // 2. Throttle auxiliary telemetry and secondary analyzers to 10Hz to keep Mac cool (CPU < 5%)
@@ -431,7 +438,10 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
                 gravityZ = g.z
             }
             
-            packetsPerSecond = max(pps, ppsWindowTimestamps.count)
+            let newPPS = max(pps, ppsWindowTimestamps.count)
+            if newPPS != packetsPerSecond {
+                packetsPerSecond = newPPS
+            }
             
             // Touchless Teeth-Click Micro-Gesture Sentinel
             if totalKineticEnergy > TeethClickGestureEngine.shared.sensitivityLevel.threshold {
@@ -568,7 +578,10 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
         let rollPenalty = min(rollDeviation / rollThreshold, 2.0) * 35.0
         let calculatedScore = max(0, min(100, Int(100.0 - (pitchPenalty + rollPenalty))))
         // Fast, responsive 4-sample EMA: drops visibly when slouching, rises when upright
-        postureScore = (postureScore * 3 + calculatedScore) / 4
+        let newScore = (postureScore * 3 + calculatedScore) / 4
+        if newScore != postureScore {
+            postureScore = newScore
+        }
         
         // 2. Collarbone neck-rest / Snooze / Walking suppression check
         if AirPodsWearStateSentinel.shared.isRestingOnNeck || isSnoozed || LocomotionFilter.shared.state == .walkingOrMoving {
