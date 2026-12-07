@@ -68,6 +68,17 @@ if [ -d "$DIR/Sources/AirPodsPosture/Resources" ]; then
     cp -R "$DIR/Sources/AirPodsPosture/Resources/"* "$RESOURCES_DIR/" 2>/dev/null || true
 fi
 
+# Compile Metal Shaders into default.metallib if xcrun metal is available
+if [ -f "$DIR/Sources/AirPodsPosture/Resources/PostureAura.metal" ]; then
+    echo "✨ Compiling Metal shader library (default.metallib)..."
+    if xcrun -sdk macosx metal -c "$DIR/Sources/AirPodsPosture/Resources/PostureAura.metal" -o "$DIR/.build/PostureAura.air" 2>/dev/null && \
+       xcrun -sdk macosx metallib "$DIR/.build/PostureAura.air" -o "$RESOURCES_DIR/default.metallib" 2>/dev/null; then
+        echo "✅ Compiled default.metallib successfully."
+    else
+        echo "⚠️ Metal shader compiler unavailable; using SwiftUI fallback renderer."
+    fi
+fi
+
 # Create PkgInfo
 echo -n "APPL????" > "$CONTENTS_DIR/PkgInfo"
 

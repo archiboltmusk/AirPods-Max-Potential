@@ -120,6 +120,7 @@ public struct PostureTabContentView: View {
         if !motion.isTracking { return "Tracking stopped" }
         if !motion.isConnected { return "Connect your AirPods" }
         if !motion.isCalibrated { return "Set your baseline" }
+        if LocomotionFilter.shared.state == .walkingOrMoving { return "Paused • Walking Detected" }
         if motion.isSnoozed { return "Reminders snoozed" }
         return "Tracking head angle"
     }
@@ -129,6 +130,7 @@ public struct PostureTabContentView: View {
         if !motion.isTracking { return "Start tracking to resume live head-angle feedback." }
         if !motion.isConnected { return "Wear your AirPods and connect them to this Mac." }
         if !motion.isCalibrated { return "Look where you normally work and hold still while you calibrate." }
+        if LocomotionFilter.shared.state == .walkingOrMoving { return "Desk posture alerts pause automatically while you walk or pace." }
         if motion.isSnoozed { return "You can resume reminders whenever you’re ready." }
         return "Your head angle is measured relative to your calibrated position."
     }

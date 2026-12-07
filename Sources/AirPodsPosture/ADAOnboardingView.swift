@@ -12,38 +12,13 @@ public struct ADAOnboardingView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     
     @State private var currentStep: Int = 1
-    @State private var selectedSensitivity: SensitivityLevel = .balanced
+    @State private var selectedSensitivity: PostureSensitivity = .balanced
     @State private var enableDynamicNotch: Bool = true
     @State private var enableAppleHealth: Bool = false
     @State private var isTestingCue: Bool = false
-    @State private var hasLockedInStep2: Bool = false
     @State private var pulseAnimation: Bool = false
     
     var onComplete: () -> Void
-    
-    public enum SensitivityLevel: Double, CaseIterable, Identifiable {
-        case focused = 12.0
-        case balanced = 18.0
-        case relaxed = 25.0
-        
-        public var id: Double { rawValue }
-        
-        public var title: String {
-            switch self {
-            case .focused: return "Focused"
-            case .balanced: return "Balanced"
-            case .relaxed: return "Relaxed"
-            }
-        }
-        
-        public var subtitle: String {
-            switch self {
-            case .focused: return "12° • Deep Work"
-            case .balanced: return "18° • Recommended"
-            case .relaxed: return "25° • Casual"
-            }
-        }
-    }
     
     public init(onComplete: @escaping () -> Void) {
         self.onComplete = onComplete
@@ -106,7 +81,7 @@ public struct ADAOnboardingView: View {
         .onAppear {
             pulseAnimation = true
             // Sync initial sensitivity to motionManager threshold
-            if let match = SensitivityLevel.allCases.first(where: { abs($0.rawValue - motion.pitchThreshold) < 1.0 }) {
+            if let match = PostureSensitivity.allCases.first(where: { abs($0.thresholdDegrees - motion.pitchThreshold) < 1.0 }) {
                 selectedSensitivity = match
             }
         }
@@ -232,146 +207,15 @@ public struct ADAOnboardingView: View {
     // MARK: - Screen 2: Live Kinetic Calibration ("Find Your Neutral")
     
     private var step2KineticCalibration: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 6) {
-                Text("Find Your Neutral")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
-                
-                Text("Sit comfortably, take one deep breath, and look straight at your display.")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
-            }
-            
-            // 120Hz Interactive Kinetic Horizon
-            ZStack {
-                // Target Circle
-                Circle()
-                    .stroke(hasLockedInStep2 ? Color.green : Color.secondary.opacity(0.25), lineWidth: 2)
-                    .frame(width: 180, height: 180)
-                
-                // Hands-Free Hold Progress Ring
-                Circle()
-                    .trim(from: 0, to: CGFloat(hasLockedInStep2 ? 1.0 : glance.glanceLockHoldProgress))
-                    .stroke(
-                        CREDPalette.emeraldPlasma,
-                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 180, height: 180)
-                    .animation(.easeOut(duration: 0.15), value: glance.glanceLockHoldProgress)
-                
-                if !reduceMotion {
-                    // Kinetic Horizon Line (reacting to live pitch & roll)
-                    let pitchOffset = CGFloat(clamping: -motion.deltaPitch * 3.5, min: -60.0, max: 60.0)
-                    let rollAngle = Angle.degrees(clamping: -motion.deltaRoll, min: -35.0, max: 35.0)
-                    
-                    Rectangle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.clear, CREDPalette.emeraldPlasma, Color.clear],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: 140, height: 2.5)
-                        .offset(y: pitchOffset)
-                        .rotationEffect(rollAngle)
-                        .animation(.interpolatingSpring(stiffness: 300, damping: 25), value: pitchOffset)
-                        .animation(.interpolatingSpring(stiffness: 300, damping: 25), value: rollAngle)
-                } else {
-                    // Reduced Motion Accessible Pitch Readout
-                    VStack(spacing: 4) {
-                        Text(String(format: "%.1f°", motion.deltaPitch))
-                            .font(.system(size: 26, weight: .semibold, design: .monospaced))
-                            .foregroundColor(.primary)
-                        Text("Current Pitch")
-                            .font(.system(size: 11, weight: .regular))
-                            .foregroundColor(.secondary)
-                    }
-                }
-                
-                // Center Crosshair
-                Circle()
-                    .fill(hasLockedInStep2 ? Color.green : CREDPalette.emeraldPlasma)
-                    .frame(width: 8, height: 8)
-            }
-            .frame(height: 190)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Kinetic Horizon: current deviation \(Int(motion.deltaPitch)) degrees pitch.")
-            
-            // Lock State Feedback
-            HStack(spacing: 6) {
-                Image(systemName: hasLockedInStep2 ? "checkmark.circle.fill" : "sparkles")
-                    .foregroundColor(hasLockedInStep2 ? .green : CREDPalette.emeraldPlasma)
-                
-                Text(hasLockedInStep2 ? "Neutral Baseline Locked" : "Hold steady for 2 seconds to auto-lock")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(hasLockedInStep2 ? .green : .secondary)
-            }
-            
-            // Sensitivity Presets
-            VStack(spacing: 8) {
-                Text("Select Sensitivity")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondary.opacity(0.8))
-                    .textCase(.uppercase)
-                
-                HStack(spacing: 12) {
-                    ForEach(SensitivityLevel.allCases) { level in
-                        Button {
-                            selectedSensitivity = level
-                            motion.pitchThreshold = level.rawValue
-                            haptics.performTrackpadHaptic(pattern: .generic)
-                        } label: {
-                            VStack(spacing: 4) {
-                                Text(level.title)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(selectedSensitivity == level ? .primary : .secondary)
-                                Text(level.subtitle)
-                                    .font(.system(size: 11, weight: .regular))
-                                    .foregroundColor(selectedSensitivity == level ? CREDPalette.emeraldPlasma : .secondary.opacity(0.7))
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .frame(minWidth: 120)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(selectedSensitivity == level ? Color(nsColor: .controlAccentColor).opacity(0.15) : Color(nsColor: .controlBackgroundColor).opacity(0.5))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .stroke(selectedSensitivity == level ? CREDPalette.emeraldPlasma.opacity(0.6) : Color.secondary.opacity(0.2), lineWidth: 1)
-                                    )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            
-            // Accessible Manual Fallback Button
-            Button("Set Neutral Manually") {
-                lockInStep2()
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundColor(.secondary)
-            .underline()
+        PostureCalibrationView(
+            initialSensitivity: selectedSensitivity,
+            isSimulated: motion.isSimulated || !motion.isConnected
+        ) { _, sensitivity in
+            selectedSensitivity = sensitivity
+            motion.pitchThreshold = sensitivity.thresholdDegrees
+            _ = motion.calibrateCurrentPosture(force: true)
+            currentStep = 3
         }
-        .onChange(of: glance.hasLockedSessionBaseline) { _, locked in
-            if locked && !hasLockedInStep2 {
-                hasLockedInStep2 = true
-                haptics.performTrackpadHaptic(pattern: .alignment)
-                haptics.playSuccessChirp()
-            }
-        }
-    }
-    
-    private func lockInStep2() {
-        _ = motion.calibrateCurrentPosture(force: true)
-        hasLockedInStep2 = true
-        haptics.performTrackpadHaptic(pattern: .alignment)
-        haptics.playSuccessChirp()
     }
     
     // MARK: - Screen 3: Spatial Nudge Preview & Just-In-Time Permissions
@@ -411,8 +255,8 @@ public struct ADAOnboardingView: View {
                     Button {
                         isTestingCue = true
                         haptics.performTrackpadHaptic(pattern: .alignment)
-                        haptics.playSuccessChirp()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        SpatialPostureCueEngine.shared.playLiftCue(severity: 0.6)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                             isTestingCue = false
                         }
                     } label: {
@@ -496,24 +340,26 @@ public struct ADAOnboardingView: View {
             
             Spacer()
             
-            Button {
-                handlePrimaryAction()
-            } label: {
-                HStack(spacing: 8) {
-                    Text(primaryButtonTitle)
-                        .font(.system(size: 14, weight: .semibold))
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 12, weight: .bold))
+            if currentStep != 2 {
+                Button {
+                    handlePrimaryAction()
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(primaryButtonTitle)
+                            .font(.system(size: 14, weight: .semibold))
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule()
+                            .fill(CREDPalette.emeraldPlasma)
+                    )
+                    .foregroundColor(.black)
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 10)
-                .background(
-                    Capsule()
-                        .fill(CREDPalette.emeraldPlasma)
-                )
-                .foregroundColor(.black)
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
     
@@ -540,9 +386,7 @@ public struct ADAOnboardingView: View {
             }
             currentStep = 2
         } else if currentStep == 2 {
-            if !hasLockedInStep2 {
-                lockInStep2()
-            }
+            _ = motion.calibrateCurrentPosture(force: true)
             currentStep = 3
         } else if currentStep == 3 {
             // Apply preferences & complete onboarding

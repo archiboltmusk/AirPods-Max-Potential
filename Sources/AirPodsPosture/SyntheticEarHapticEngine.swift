@@ -50,7 +50,10 @@ public final class SyntheticEarHapticEngine: ObservableObject {
     
     /// Triggers silent MacBook Force Touch trackpad haptics
     public func performTrackpadHaptic(pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
-        guard isTrackpadHapticEnabled && NSApp != nil else { return }
+        guard isTrackpadHapticEnabled,
+              NSApp != nil,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+              NSClassFromString("XCTest") == nil else { return }
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .default)
     }
     

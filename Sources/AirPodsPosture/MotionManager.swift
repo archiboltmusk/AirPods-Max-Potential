@@ -433,6 +433,9 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
                 TeethClickGestureEngine.shared.processAcousticImpulse(energy: totalKineticEnergy)
             }
             
+            // Dual-signal walking & pacing suppression
+            LocomotionFilter.shared.ingestAcceleration(x: accel.x, y: accel.y, z: accel.z)
+            
             // AirPods Wear State & Collarbone Neck-Rest Sentinel
             AirPodsWearStateSentinel.shared.evaluateWearPose(
                 pitch: deltaPitch,
@@ -545,6 +548,13 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
         guard isTracking else { return }
         detectGestures(pitch: deltaPitch, yaw: deltaYaw)
         
+        // Keep spatial audio listener anchored to real-world ceiling
+        SpatialPostureCueEngine.shared.updateListenerOrientation(
+            pitchRadians: deltaPitch * .pi / 180.0,
+            rollRadians: deltaRoll * .pi / 180.0,
+            yawRadians: deltaYaw * .pi / 180.0
+        )
+        
         // 1. Calculate live posture score on every frame (reactive and smooth)
         let pitchDeviation = abs(deltaPitch)
         let rollDeviation = abs(deltaRoll)
@@ -555,8 +565,8 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
         // Fast, responsive 4-sample EMA: drops visibly when slouching, rises when upright
         postureScore = (postureScore * 3 + calculatedScore) / 4
         
-        // 2. Collarbone neck-rest / Snooze check
-        if AirPodsWearStateSentinel.shared.isRestingOnNeck || isSnoozed {
+        // 2. Collarbone neck-rest / Snooze / Walking suppression check
+        if AirPodsWearStateSentinel.shared.isRestingOnNeck || isSnoozed || LocomotionFilter.shared.state == .walkingOrMoving {
             postureState = .snoozed
             resetPostureReminder()
         } else {
@@ -747,6 +757,8 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
             return
         }
         lastAlertSoundTime = now
+        let normalizedSeverity = Float(min(1.0, max(0.2, (abs(deltaPitch) - pitchThreshold) / max(1.0, pitchThreshold))))
+        SpatialPostureCueEngine.shared.playLiftCue(severity: normalizedSeverity)
         playFeedbackSound(alertSoundName)
     }
     
@@ -794,6 +806,7 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
                 self.secondsTracked += 1.0
                 if self.postureState == .optimal {
                     self.secondsGoodPosture += 1.0
+                    PostureDailyStore.shared.addUprightDelta(1.0)
                 } else if self.postureState == .slouching {
                     self.secondsSlouching += 1.0
                 }

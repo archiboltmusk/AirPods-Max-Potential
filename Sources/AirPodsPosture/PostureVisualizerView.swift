@@ -6,6 +6,7 @@ public struct PostureVisualizerView: View {
     @ObservedObject var audioMonitor = AudioEnvironmentMonitor.shared
     
     enum VisualizerRigMode: String, CaseIterable, Identifiable {
+        case aura = "Metal Breathing Aura"
         case hergeCompanion = "Ligne Claire Avatar"
         case humanFace = "3D Human Face & AirPods"
         case anatomical = "Metal Anatomical Rig"
@@ -14,6 +15,7 @@ public struct PostureVisualizerView: View {
         var id: String { rawValue }
         var icon: String {
             switch self {
+            case .aura: return "circle.hexagongrid.fill"
             case .hergeCompanion: return "person.crop.artzone"
             case .humanFace: return "face.smiling"
             case .anatomical: return "cube.transparent.fill"
@@ -235,6 +237,15 @@ public struct PostureVisualizerView: View {
                     // Central 3D Visualizer Rig
                     ZStack {
                         switch selectedRigMode {
+                        case .aura:
+                            PostureAuraView(
+                                pitchDelta: -motion.deltaPitch * .pi / 180.0,
+                                roll: motion.deltaRoll * .pi / 180.0,
+                                thresholdRadians: motion.pitchThreshold * .pi / 180.0,
+                                isSessionRunning: motion.isTracking && motion.isConnected,
+                                isSlouching: motion.postureState == .slouching,
+                                driftDegrees: Int(abs(motion.deltaPitch).rounded())
+                            )
                         case .hergeCompanion:
                             HergePostureAvatarView(
                                 pitch: motion.deltaPitch,

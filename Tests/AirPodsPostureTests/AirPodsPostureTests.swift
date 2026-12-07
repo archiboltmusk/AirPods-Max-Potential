@@ -265,4 +265,85 @@ struct AirPodsPostureTests {
     let isReleased = await powerManager.isAssertionHeld
     #expect(isReleased == false)
 }
+
+@Test func testPostureCalibrationManagerSteadyHoldAndManualNeutral() async throws {
+    let manager = await PostureCalibrationManager()
+    let initialCalibrated = await manager.isCalibrated
+    #expect(initialCalibrated == false)
+    
+    #expect(PostureSensitivity.focused.thresholdRadians < PostureSensitivity.balanced.thresholdRadians)
+    #expect(PostureSensitivity.balanced.thresholdRadians < PostureSensitivity.relaxed.thresholdRadians)
+    #expect(PostureSensitivity.balanced.thresholdDegrees == 18.0)
+    
+    await MainActor.run {
+        manager.setNeutralManually()
+    }
+    let isCalibrated = await manager.isCalibrated
+    let holdProgress = await manager.holdProgress
+    #expect(isCalibrated == true)
+    #expect(holdProgress == 1.0)
+    
+    await MainActor.run {
+        manager.resetCalibration()
+    }
+    let afterReset = await manager.isCalibrated
+    #expect(afterReset == false)
+}
+
+@Test func testLocomotionFilterDetectsWalkingAndRecoversAfterCooldown() async throws {
+    let filter = await LocomotionFilter()
+    let t0 = Date()
+    
+    // Feed 25 stationary desk samples (< 0.015G)
+    await MainActor.run {
+        for i in 0..<25 {
+            filter.ingestAcceleration(x: 0.005, y: 0.005, z: 0.005, now: t0.addingTimeInterval(Double(i) * 0.04))
+        }
+    }
+    let stationaryState = await filter.state
+    #expect(stationaryState == .stationaryDesk)
+    
+    // Feed rhythmic walking footstep impulses (0.05G to 0.45G alternating)
+    let t1 = t0.addingTimeInterval(2.0)
+    await MainActor.run {
+        for i in 0..<25 {
+            let amp = (i % 2 == 0) ? 0.40 : 0.02
+            filter.ingestAcceleration(x: 0.0, y: amp, z: 0.0, now: t1.addingTimeInterval(Double(i) * 0.04))
+        }
+    }
+    let walkingState = await filter.state
+    #expect(walkingState == .walkingOrMoving)
+    
+    // Feed calm samples past the 4-second stationary cooldown (6s of 25Hz calm data)
+    let t2 = t1.addingTimeInterval(2.0)
+    await MainActor.run {
+        for i in 0..<160 {
+            filter.ingestAcceleration(x: 0.004, y: 0.004, z: 0.004, now: t2.addingTimeInterval(Double(i) * 0.04))
+        }
+    }
+    let recoveredState = await filter.state
+    #expect(recoveredState == .stationaryDesk)
+}
+
+@Test func testSpatialPostureCueEngineHeadlessSafety() async throws {
+    let engine = await SpatialPostureCueEngine()
+    await MainActor.run {
+        engine.updateListenerOrientation(pitchRadians: 0.1, rollRadians: -0.05, yawRadians: 0.0)
+        engine.playLiftCue(severity: 0.7)
+        engine.stopEngine()
+    }
+}
+
+@Test func testPostureDailyStoreTracksUprightMinutes() async throws {
+    let store = await PostureDailyStore()
+    await MainActor.run {
+        store.resetToday()
+        store.addUprightDelta(125.0)
+    }
+    let minutes = await store.todayUprightMinutes
+    #expect(minutes == 2)
+    await MainActor.run {
+        store.resetToday()
+    }
+}
 }
