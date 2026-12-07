@@ -570,8 +570,16 @@ public final class MotionManager: NSObject, ObservableObject, CMHeadphoneMotionM
             yawRadians: deltaYaw * .pi / 180.0
         )
         
+        // Feed Dual-Sensor Physics Trainer & get augmented drift (catches turtle-neck craning when camera active)
+        DualSensorPhysicsTrainer.shared.ingestAirPodsFrame(
+            deltaPitchDeg: deltaPitch,
+            deltaRollDeg: deltaRoll,
+            pitchThresholdDeg: pitchThreshold,
+            rollThresholdDeg: rollThreshold
+        )
+        
         // 1. Calculate live posture score on every frame (reactive and smooth)
-        let pitchDeviation = abs(deltaPitch)
+        let pitchDeviation = DualSensorPhysicsTrainer.shared.augmentedForwardDriftDegrees(rawAirPodsPitchDeg: deltaPitch)
         let rollDeviation = abs(deltaRoll)
         
         let pitchPenalty = min(pitchDeviation / pitchThreshold, 2.0) * 45.0

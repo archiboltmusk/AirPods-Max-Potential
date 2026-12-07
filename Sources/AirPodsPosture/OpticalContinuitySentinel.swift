@@ -379,6 +379,14 @@ public final class OpticalContinuitySentinel: NSObject, ObservableObject, AVCapt
                 let deltaD = max(0.0, pupilDistance - self.baselinePupilDistance)
                 self.forwardCraningCm = deltaD * 85.0
                 
+                // Feed Dual-Sensor Physics Trainer when calibrated
+                DualSensorPhysicsTrainer.shared.ingestCameraFrame(
+                    facePitchDeg: self.facePitch,
+                    faceRollDeg: self.faceRoll,
+                    forwardCraningCm: self.forwardCraningCm,
+                    faceMidY: Double(faceBox.midY)
+                )
+                
                 if self.forwardCraningCm > 6.0 {
                     self.craningSeverity = "Severe Turtle Neck (+6cm)"
                 } else if self.forwardCraningCm > 3.0 {

@@ -6,6 +6,7 @@ public struct PostureTabContentView: View {
     @ObservedObject private var companion = FloatingMiniDeskCompanionManager.shared
     @ObservedObject private var fitSentinel = AirPodsInsertionFitSentinel.shared
     private var dailyStore = PostureDailyStore.shared
+    private var physicsTrainer = DualSensorPhysicsTrainer.shared
     @State private var showsResetConfirmation = false
 
     public init() {}
@@ -49,6 +50,13 @@ public struct PostureTabContentView: View {
                     }
                     Button("Test spatial lift cue") {
                         SpatialPostureCueEngine.shared.playLiftCue(severity: 0.6)
+                    }
+                    Button(physicsTrainer.isTrainingActive ? "Stop Camera + AirPods Training" : "Train Physics (Camera + AirPods)") {
+                        if physicsTrainer.isTrainingActive {
+                            physicsTrainer.stopPhysicsTrainingSession()
+                        } else {
+                            physicsTrainer.startPhysicsTrainingSession()
+                        }
                     }
                     Button("Reset today’s stats", role: .destructive) {
                         showsResetConfirmation = true
@@ -105,6 +113,28 @@ public struct PostureTabContentView: View {
                 sessionAction
             }
 
+            if physicsTrainer.isTrainingActive {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Label("Camera + AirPods Physics Training", systemImage: "camera.aperture")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(CREDPalette.electricCyan)
+                        Spacer()
+                        Button("Stop") {
+                            physicsTrainer.stopPhysicsTrainingSession()
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                    }
+                    ProgressView(value: physicsTrainer.trainingProgress)
+                        .tint(CREDPalette.electricCyan)
+                    Text("Learning your ear-fit offset and forward-head translation curve...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 4)
+            }
+            
             if let interlock = motion.calibrationInterlockAlert {
                 HStack(alignment: .firstTextBaseline) {
                     Label(interlock, systemImage: "exclamationmark.triangle")
@@ -140,6 +170,7 @@ public struct PostureTabContentView: View {
         if !motion.isCalibrated { return "Look where you normally work and hold still while you calibrate." }
         if LocomotionFilter.shared.state == .walkingOrMoving { return "Desk posture alerts pause automatically while you walk or pace." }
         if motion.isSnoozed { return "You can resume reminders whenever you’re ready." }
+        if physicsTrainer.diagnosis != .aligned { return physicsTrainer.diagnosis.coachingTip }
         return "Your head angle is measured relative to your calibrated position."
     }
 

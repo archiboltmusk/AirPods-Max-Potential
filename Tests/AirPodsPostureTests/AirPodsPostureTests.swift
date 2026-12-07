@@ -346,4 +346,40 @@ struct AirPodsPostureTests {
         store.resetToday()
     }
 }
+
+@Test func testDualSensorPhysicsTrainerDetectsTurtleNeckAndLearnsOffset() async throws {
+    let trainer = await DualSensorPhysicsTrainer()
+    let now = Date()
+    
+    // 1. Feed camera neutral + AirPods tilted +4° (simulating ear-fit mounting angle)
+    await MainActor.run {
+        for i in 0..<40 {
+            let t = now.addingTimeInterval(Double(i) * 0.05)
+            trainer.ingestCameraFrame(facePitchDeg: 0.0, faceRollDeg: 0.0, forwardCraningCm: 0.0, faceMidY: 0.5, now: t)
+            trainer.ingestAirPodsFrame(deltaPitchDeg: 4.0, deltaRollDeg: 0.0, pitchThresholdDeg: 18.0, rollThresholdDeg: 14.0, now: t)
+        }
+    }
+    let learnedOffset = await trainer.learnedEarFitPitchOffsetDeg
+    #expect(learnedOffset > 3.0)
+    
+    // 2. Simulate "Turtle Neck": AirPods pitch is 0°, but camera detects 6.0cm forward head craning
+    let tTurtle = now.addingTimeInterval(3.0)
+    await MainActor.run {
+        trainer.ingestCameraFrame(facePitchDeg: 0.0, faceRollDeg: 0.0, forwardCraningCm: 6.0, faceMidY: 0.5, now: tTurtle)
+        trainer.ingestAirPodsFrame(deltaPitchDeg: 0.0, deltaRollDeg: 0.0, pitchThresholdDeg: 18.0, rollThresholdDeg: 14.0, now: tTurtle)
+    }
+    let diagnosis = await trainer.diagnosis
+    let augmentedDrift = await trainer.augmentedForwardDriftDegrees(rawAirPodsPitchDeg: 0.0, now: tTurtle)
+    #expect(diagnosis == .forwardHeadCraning)
+    #expect(augmentedDrift >= 14.0)
+    
+    // 3. Simulate Thoracic Slump: head drops vertically by 5.0cm in camera frame
+    let tSlump = now.addingTimeInterval(5.0)
+    await MainActor.run {
+        trainer.ingestCameraFrame(facePitchDeg: -2.0, faceRollDeg: 0.0, forwardCraningCm: 1.0, faceMidY: 0.38, now: tSlump)
+        trainer.ingestAirPodsFrame(deltaPitchDeg: -2.0, deltaRollDeg: 0.0, pitchThresholdDeg: 18.0, rollThresholdDeg: 14.0, now: tSlump)
+    }
+    let slumpDiagnosis = await trainer.diagnosis
+    #expect(slumpDiagnosis == .thoracicSlump)
+}
 }
